@@ -2,6 +2,8 @@
 
 A small, working product for **oncology symptom check-in and triage**: a patient on cancer treatment reports symptoms from home, a rules engine grades the report using treatment context, and the nurse queue shows the most urgent reports first, each with the reason it was flagged.
 
+![CareSignal: patient check-in on the left, nurse triage queue on the right, live metrics below](docs/screenshot.png)
+
 I built it as a hands-on way to learn patient-facing digital oncology, the space of electronic patient-reported outcome (ePRO) tools.
 
 > **Demo only.** All patients and reports are fictional. The triage rules are simplified from public PRO-CTCAE / CTCAE-style grading and are **not clinically validated**. Do not use for real care.
@@ -33,6 +35,8 @@ flowchart LR
 | Patient | Finish a one-minute onboarding, pick symptoms, answer one question per symptom, get clear next steps (call now, nurse reviews today, or self-care) |
 | Nurse | Work a queue sorted red, then amber, then green (oldest first within each), see why each report was flagged, log a call or advice, regrade the report, reopen it |
 | Clinic lead | See live product metrics: activation, weekly adherence, median time to review red reports, over-triage rate |
+
+![Live product metrics: activation, weekly adherence, median time to review red reports, over-triage rate](docs/metrics.png)
 
 ### Triage logic (`app/triage.py`)
 
