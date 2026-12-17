@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareSignal</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="band hero">
+<div class="wrap">
+<h1>CareSignal: symptom check-in and triage</h1>
+<p class="lead">Check in as a patient on the left. The report is graded by the triage engine on the server and lands in the nurse queue on the right, most urgent first. Metrics below update live.</p>
+<p class="note">Demo with fictional patients. Rules are simplified and not clinically validated. Not medical advice.</p>
+<div class="stage">
+<div>
+<div class="lbl">Patient app</div>
+<div class="phone"><div class="screen">
+<div class="notch"><i></i></div>
+<div class="appbar"><b>CareSignal</b><select id="pt" aria-label="Choose a sample patient"></select></div>
+<div class="body" id="ph"></div>
+</div></div>
+</div>
+<div>
+<div class="lbl">Care team triage queue</div>
+<div class="inbox">
+<div class="ibar"><b>Oncology nurse queue</b><div class="counts" id="cnt"></div>
+<div class="tabs"><button id="tOpen" aria-pressed="true">Open</button><button id="tDone" aria-pressed="false">Reviewed</button></div></div>
+<div class="list" id="list"></div>
+</div>
+</div>
+</div>
+<div class="kpis" id="kpis"></div>
+</div>
+</header>
+<script src="/static/app.js"></script>
+</body>
+</html>
