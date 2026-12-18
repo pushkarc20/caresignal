@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS reports (
   reviewed_at TEXT,
   action TEXT,
   nurse_level INTEGER,
-  note TEXT
+  note TEXT,
+  rules_version TEXT
 );
 """
 
@@ -60,13 +61,16 @@ def connect(path: str | None = None):
 def init(path: str | None = None, seed: bool = True) -> None:
     with connect(path) as con:
         con.executescript(SCHEMA)
+        cols = {r[1] for r in con.execute("PRAGMA table_info(reports)")}
+        if "rules_version" not in cols:  # databases created before rules were versioned
+            con.execute("ALTER TABLE reports ADD COLUMN rules_version TEXT")
         if seed and con.execute("SELECT COUNT(*) FROM patients").fetchone()[0] == 0:
             _seed(con)
 
 
 def _seed(con: sqlite3.Connection) -> None:
     """Fictional patients only. Dates are relative to today so the demo stays live."""
-    from .triage import TreatmentContext, grade
+    from .triage import DEFAULT_RULES, TreatmentContext, grade
 
     today = date.today()
     t = now()
@@ -105,9 +109,9 @@ def _seed(con: sqlite3.Connection) -> None:
             reviewed_at = iso(created + timedelta(minutes=after))
         con.execute(
             "INSERT INTO reports (patient_id, created_at, cycle_day, answers, level, findings,"
-            " reviewed_at, action, nurse_level) VALUES (?,?,?,?,?,?,?,?,?)",
+            " reviewed_at, action, nurse_level, rules_version) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (pid, iso(created), day, json.dumps(answers), int(r.level),
              json.dumps([{"symptom": f.symptom, "level": f.level.label, "reason": f.reason}
                          for f in r.findings]),
-             reviewed_at, action, nurse_level),
+             reviewed_at, action, nurse_level, DEFAULT_RULES.version),
         )

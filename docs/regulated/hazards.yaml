@@ -1,0 +1,69 @@
+# Hazard log in the style of ISO 14971. Severity and probability are
+# illustrative judgements for a portfolio project, not a validated risk analysis.
+# Scales: severity S1 negligible .. S5 catastrophic; probability P1 improbable .. P5 frequent.
+# Acceptability: S x P <= 6 acceptable, 8-12 reduce as far as possible, >= 15 unacceptable.
+
+hazards:
+  - id: HAZ-01
+    hazard: Fever during the chemotherapy nadir graded below red
+    sequence: Patient reports 38.2 °C on cycle day 9; the engine grades amber; the nurse reviews at end of day.
+    harm: Delayed treatment of febrile neutropenia, sepsis, death
+    severity: 5
+    probability_before: 3
+    controls: [REQ-002, REQ-013, REQ-016, REQ-014]
+    probability_after: 1
+    residual: Depends on the treatment record being correct (see HAZ-03).
+  - id: HAZ-02
+    hazard: Patient enters a mistaken value
+    sequence: Patient types 3.8 instead of 38.0, or picks an answer that does not exist.
+    harm: Wrong grade, delayed care
+    severity: 4
+    probability_before: 3
+    controls: [REQ-006]
+    probability_after: 2
+    residual: A plausible but wrong value (37.0 instead of 38.0) cannot be detected. Patient education in onboarding.
+  - id: HAZ-03
+    hazard: Wrong treatment context
+    sequence: Cycle start date is wrong, so a nadir fever falls outside the computed window.
+    harm: Fever graded as non-nadir; on default rules still red for chemotherapy
+    severity: 5
+    probability_before: 2
+    controls: [REQ-013, REQ-003]
+    probability_after: 1
+    residual: Default rule keeps every chemotherapy fever red, so the window only affects the reason text.
+  - id: HAZ-04
+    hazard: Red report not seen in time
+    sequence: Queue is long or the nurse is busy; a red report waits behind older ones.
+    harm: Delayed care
+    severity: 4
+    probability_before: 3
+    controls: [REQ-009, REQ-010, REQ-008]
+    probability_after: 2
+    residual: "Open action: push alert to the on-call nurse and escalation if a red report is not picked up within its target (not built)."
+  - id: HAZ-05
+    hazard: Alert fatigue from over-triage
+    sequence: Too many reds are downgraded; nurses start treating red as routine.
+    harm: A true red is handled slowly
+    severity: 4
+    probability_before: 3
+    controls: [REQ-018, REQ-011, REQ-016]
+    probability_after: 2
+    residual: Over-triage is measured and visible; threshold changes go through the simulator and sign-off.
+  - id: HAZ-06
+    hazard: Patient uses the app in an emergency
+    sequence: Patient with chest pain checks in and waits for a call.
+    harm: Delayed emergency care
+    severity: 5
+    probability_before: 2
+    controls: [REQ-012, REQ-007, REQ-008]
+    probability_after: 1
+    residual: The red result tells the patient not to wait for the call if they feel worse.
+  - id: HAZ-07
+    hazard: Unreviewed rule change released
+    sequence: A threshold is raised to cut workload without checking which reports it would stop flagging.
+    harm: Systematic under-triage across all patients
+    severity: 5
+    probability_before: 3
+    controls: [REQ-015, REQ-016, REQ-017, REQ-014]
+    probability_after: 1
+    residual: Release still depends on the sign-off in CHANGE_CONTROL.md being followed.

@@ -10,3 +10,5 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
+      - name: Traceability (requirements, hazards, tests)
+        run: python scripts/trace.py --check

@@ -6,7 +6,7 @@ style grading and are NOT clinically validated. Do not use for real care.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from enum import IntEnum
 
 
@@ -22,9 +22,55 @@ class Level(IntEnum):
 
 RESPONSE_TARGET_MINUTES = {Level.RED: 60, Level.AMBER: 8 * 60, Level.GREEN: 7 * 24 * 60}
 
-# Days after a chemotherapy cycle starts when white-cell counts are usually
-# lowest (the "nadir"). A fever in this window may be febrile neutropenia.
-NADIR_WINDOW = range(5, 15)
+
+@dataclass(frozen=True)
+class RuleSet:
+    """Every clinical threshold the engine uses, in one reviewable, versioned object.
+
+    In a real deployment the clinic's clinicians own these values. A change goes
+    through the simulator and clinical sign-off before it is released (see
+    docs/regulated/CHANGE_CONTROL.md).
+    """
+    version: str = "1.0.0"
+    fever_threshold_c: float = 38.0        # at or above this is a fever
+    borderline_temp_c: float = 37.5        # at or above this is borderline (amber)
+    # Days after a chemotherapy cycle starts when white-cell counts are usually
+    # lowest (the "nadir"). A fever in this window may be febrile neutropenia.
+    nadir_start_day: int = 5
+    nadir_end_day: int = 14
+    chemo_fever_outside_nadir: str = "red"  # "red" | "amber"
+    radiotherapy_fever: str = "amber"       # "red" | "amber"
+    pain_amber_from: int = 4
+    pain_red_from: int = 7
+
+    def validate(self) -> "RuleSet":
+        if not 34.0 <= self.borderline_temp_c <= self.fever_threshold_c <= 41.0:
+            raise InvalidRules("Need 34 ≤ borderline ≤ fever threshold ≤ 41 °C")
+        if not 1 <= self.nadir_start_day <= self.nadir_end_day <= 28:
+            raise InvalidRules("Nadir window must sit within days 1–28, start before end")
+        if not 1 <= self.pain_amber_from <= self.pain_red_from <= 10:
+            raise InvalidRules("Need 1 ≤ pain amber ≤ pain red ≤ 10")
+        for f in ("chemo_fever_outside_nadir", "radiotherapy_fever"):
+            if getattr(self, f) not in ("red", "amber"):
+                raise InvalidRules(f"{f} must be 'red' or 'amber'")
+        return self
+
+    def with_changes(self, **changes) -> "RuleSet":
+        unknown = set(changes) - set(asdict(self))
+        if unknown:
+            raise InvalidRules(f"Unknown rule setting(s): {', '.join(sorted(unknown))}")
+        return replace(self, **changes).validate()
+
+    def as_dict(self) -> dict:
+        return asdict(self)
+
+
+class InvalidRules(ValueError):
+    pass
+
+
+DEFAULT_RULES = RuleSet().validate()
+NADIR_WINDOW = range(DEFAULT_RULES.nadir_start_day, DEFAULT_RULES.nadir_end_day + 1)
 
 
 @dataclass(frozen=True)
@@ -83,32 +129,38 @@ class InvalidAnswer(ValueError):
     pass
 
 
-def _grade_temperature(value: float, ctx: TreatmentContext) -> Finding:
+_NAMED = {"red": Level.RED, "amber": Level.AMBER}
+
+
+def _grade_temperature(value: float, ctx: TreatmentContext, rules: RuleSet) -> Finding:
     if not 34.0 <= value <= 43.0:
         raise InvalidAnswer(f"Temperature {value} °C is outside 34–43 °C")
     t = f"{value:.1f} °C"
-    if value >= 38.0:
-        if ctx.treatment == "chemo" and ctx.cycle_day in NADIR_WINDOW:
+    if value >= rules.fever_threshold_c:
+        if ctx.treatment == "chemo" and rules.nadir_start_day <= ctx.cycle_day <= rules.nadir_end_day:
             return Finding("fever", Level.RED,
                            f"Fever {t} on chemo day {ctx.cycle_day}: possible neutropenic fever")
         if ctx.treatment == "chemo":
-            return Finding("fever", Level.RED, f"Fever {t} during chemotherapy")
-        return Finding("fever", Level.AMBER, f"Fever {t} during radiotherapy")
-    if value >= 37.5:
+            return Finding("fever", _NAMED[rules.chemo_fever_outside_nadir],
+                           f"Fever {t} during chemotherapy")
+        return Finding("fever", _NAMED[rules.radiotherapy_fever], f"Fever {t} during radiotherapy")
+    if value >= rules.borderline_temp_c:
         return Finding("fever", Level.AMBER, f"Temperature {t}, borderline: recheck in 1 hour")
     return Finding("fever", Level.GREEN, f"Temperature {t}, normal range")
 
 
-def _grade_scale(value: float) -> Finding:
+def _grade_scale(value: float, rules: RuleSet) -> Finding:
     if not 0 <= value <= 10:
         raise InvalidAnswer("Pain must be between 0 and 10")
     v = int(value)
-    lvl = Level.RED if v >= 7 else Level.AMBER if v >= 4 else Level.GREEN
+    lvl = (Level.RED if v >= rules.pain_red_from else
+           Level.AMBER if v >= rules.pain_amber_from else Level.GREEN)
     word = {Level.RED: "severe", Level.AMBER: "moderate", Level.GREEN: "mild"}[lvl]
     return Finding("pain", lvl, f"Pain {v}/10, {word}")
 
 
-def grade(answers: dict[str, float | int], ctx: TreatmentContext) -> TriageResult:
+def grade(answers: dict[str, float | int], ctx: TreatmentContext,
+          rules: RuleSet = DEFAULT_RULES) -> TriageResult:
     """Grade a check-in. The overall level is the worst single finding."""
     if not answers:
         raise InvalidAnswer("At least one symptom is required")
@@ -118,9 +170,9 @@ def grade(answers: dict[str, float | int], ctx: TreatmentContext) -> TriageResul
         if s is None:
             raise InvalidAnswer(f"Unknown symptom '{key}'")
         if s.kind == "temperature":
-            findings.append(_grade_temperature(float(value), ctx))
+            findings.append(_grade_temperature(float(value), ctx, rules))
         elif s.kind == "scale":
-            findings.append(_grade_scale(float(value)))
+            findings.append(_grade_scale(float(value), rules))
         else:
             idx = int(value)
             if idx not in range(len(s.options)):

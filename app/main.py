@@ -9,12 +9,14 @@ from statistics import median
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import db
-from .triage import SYMPTOMS, InvalidAnswer, Level, RESPONSE_TARGET_MINUTES, TreatmentContext, grade
+from . import simulator
+from .triage import (DEFAULT_RULES, SYMPTOMS, InvalidAnswer, InvalidRules, Level,
+                     RESPONSE_TARGET_MINUTES, TreatmentContext, grade)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -22,7 +24,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="CareSignal", version="0.1.0", lifespan=lifespan,
+app = FastAPI(title="CareSignal", version="0.2.0", lifespan=lifespan,
               description="Oncology symptom check-in and triage. Demo with fictional data only.")
 
 
@@ -36,6 +38,12 @@ class Review(BaseModel):
     action: Literal["Called patient", "Advice sent", "Acknowledged", "Escalated to oncologist"]
     nurse_level: Literal["green", "amber", "red"] | None = None
     note: str | None = Field(None, max_length=500)
+
+
+class Simulation(BaseModel):
+    changes: dict[str, float | int | str] = Field(
+        default_factory=dict, examples=[{"fever_threshold_c": 38.3, "version": "1.1.0-draft"}])
+    dataset: Literal["history", "live"] = "history"
 
 
 LEVELS = {"green": Level.GREEN, "amber": Level.AMBER, "red": Level.RED}
@@ -74,6 +82,7 @@ def _report(row) -> dict:
         "action": row["action"],
         "nurse_level": Level(row["nurse_level"]).label if row["nurse_level"] is not None else None,
         "note": row["note"],
+        "rules_version": row["rules_version"],
     }
 
 
@@ -124,11 +133,11 @@ def create_report(body: CheckIn):
         except InvalidAnswer as e:
             raise HTTPException(422, str(e))
         cur = con.execute(
-            "INSERT INTO reports (patient_id, created_at, cycle_day, answers, level, findings)"
-            " VALUES (?,?,?,?,?,?)",
+            "INSERT INTO reports (patient_id, created_at, cycle_day, answers, level, findings,"
+            " rules_version) VALUES (?,?,?,?,?,?,?)",
             (p["id"], db.iso(db.now()), day, json.dumps(body.answers), int(result.level),
              json.dumps([{"symptom": f.symptom, "level": f.level.label, "reason": f.reason}
-                         for f in result.findings])),
+                         for f in result.findings]), DEFAULT_RULES.version),
         )
         return _report(con.execute(REPORT_SQL + " WHERE r.id=?", (cur.lastrowid,)).fetchone())
 
@@ -202,6 +211,50 @@ def metrics():
         "invited": invited,
         "activated": activated,
     }
+
+
+# ---------- rules and the rule-change simulator ----------
+@app.get("/api/rules")
+def rules():
+    """The triage rule set in force. Every report records the version that graded it."""
+    return DEFAULT_RULES.as_dict()
+
+
+def _dataset(name: str) -> list[simulator.PastReport]:
+    if name == "history":
+        return simulator.synthetic_history()
+    with db.connect() as con:
+        rows = con.execute("SELECT r.*, p.treatment FROM reports r "
+                           "JOIN patients p ON p.id = r.patient_id").fetchall()
+    return [simulator.PastReport(
+        str(r["id"]), r["patient_id"], r["treatment"], r["cycle_day"],
+        datetime.fromisoformat(r["created_at"]).date(), json.loads(r["answers"]),
+        Level(r["nurse_level"]) if r["nurse_level"] is not None else None) for r in rows]
+
+
+def _run(body: Simulation) -> dict:
+    changes = dict(body.changes)
+    changes.setdefault("version", DEFAULT_RULES.version + "-proposed")
+    try:
+        proposed = DEFAULT_RULES.with_changes(**changes)
+    except (InvalidRules, TypeError) as e:
+        raise HTTPException(422, str(e))
+    return simulator.simulate(_dataset(body.dataset), proposed)
+
+
+DATASET_NAMES = {"history": "synthetic 90-day history (fictional)", "live": "live demo reports"}
+
+
+@app.post("/api/simulate")
+def simulate(body: Simulation):
+    """Re-grade past reports under proposed rules and compare with the rules in force."""
+    return {"dataset": DATASET_NAMES[body.dataset], **_run(body)}
+
+
+@app.post("/api/simulate/report", response_class=PlainTextResponse)
+def simulate_report(body: Simulation):
+    """The same comparison as a Markdown change-impact summary for the change request."""
+    return simulator.to_markdown(_run(body), DATASET_NAMES[body.dataset])
 
 
 app.mount("/static", StaticFiles(directory=Path(__file__).parent.parent / "static"), name="static")

@@ -34,6 +34,29 @@
 <div class="kpis" id="kpis"></div>
 </div>
 </header>
+<section class="band" id="sim" aria-labelledby="simh">
+<div class="wrap">
+<h2 id="simh">Rule-change simulator</h2>
+<p>The clinic's clinicians own the triage thresholds. Before a change goes live, propose it here: past check-ins are re-graded under the rules in force and under your proposal, so you can see the effect on nurse workload and over-triage. A proposal that stops flagging any report a nurse confirmed as red is blocked.</p>
+<p class="foot">The 90-day history is fictional, and its nurse grades come from a stated rule (see <code>app/simulator.py</code>), so the simulator has realistic volume to work with. Any change still needs clinical sign-off (<code>docs/regulated/CHANGE_CONTROL.md</code>).</p>
+<div class="simgrid">
+<form id="simf" class="box" onsubmit="return false">
+<label>Fever threshold (°C)<input type="number" name="fever_threshold_c" step="0.1" min="37" max="41"></label>
+<label>Borderline temperature (°C)<input type="number" name="borderline_temp_c" step="0.1" min="36" max="40"></label>
+<label>Chemo nadir window, first day<input type="number" name="nadir_start_day" step="1" min="1" max="28"></label>
+<label>Chemo nadir window, last day<input type="number" name="nadir_end_day" step="1" min="1" max="28"></label>
+<label>Chemo fever outside nadir<select name="chemo_fever_outside_nadir"><option>red</option><option>amber</option></select></label>
+<label>Fever during radiotherapy<select name="radiotherapy_fever"><option>red</option><option>amber</option></select></label>
+<label>Pain amber from (0–10)<input type="number" name="pain_amber_from" step="1" min="1" max="10"></label>
+<label>Pain red from (0–10)<input type="number" name="pain_red_from" step="1" min="1" max="10"></label>
+<label>Reports to replay<select name="dataset"><option value="history">Synthetic 90-day history</option><option value="live">Live demo reports</option></select></label>
+<div class="simbtns"><button class="pri" id="simrun">Simulate</button><button class="ghost" id="simreset">Reset</button><button class="ghost" id="simmd">Copy change summary</button></div>
+<p class="err" id="simerr"></p>
+</form>
+<div id="simout" class="simout" aria-live="polite"></div>
+</div>
+</div>
+</section>
 <script src="/static/app.js"></script>
 </body>
 </html>

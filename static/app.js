@@ -112,7 +112,71 @@ document.addEventListener('input', e => {
 });
 $('pt').addEventListener('change', e => { st.pid = e.target.value; st.scr = 'pick'; st.sel = []; st.ans = {}; st.err = ''; render(); });
 
+// ---------- rule-change simulator ----------
+let RULES = null, lastSim = null;
+const simBody = () => {
+  const f = $('simf'), changes = {};
+  for (const el of f.elements) {
+    if (!el.name || el.name === 'dataset') continue;
+    const v = el.tagName === 'SELECT' ? el.value : +el.value;
+    el.classList.toggle('chg', v !== RULES[el.name]);
+    if (v !== RULES[el.name]) changes[el.name] = v;
+  }
+  return {changes, dataset: f.elements.dataset.value};
+};
+function simFill() { for (const el of $('simf').elements) if (el.name && el.name in RULES) { el.value = RULES[el.name]; el.classList.remove('chg'); } }
+async function simRun() {
+  $('simerr').textContent = '';
+  try { lastSim = await api('/api/simulate', {method:'POST', body: JSON.stringify(simBody())}); }
+  catch (x) { $('simerr').textContent = x.message; return; }
+  const r = lastSim, b = r.baseline, p = r.proposed;
+  const pct = v => v == null ? '–' : Math.round(v * 100) + '%';
+  const cell = (a, c, worseUp, show = v => v) => `<td>${show(a)}</td><td class="${c === a || a == null || c == null || worseUp == null ? '' : (c > a) === worseUp ? 'up' : 'dn'}">${show(c)}</td>`;
+  const rows = [
+    ['Red reports (call within 1 hour)', b.counts.red, p.counts.red, true],
+    ['Amber reports (review today)', b.counts.amber, p.counts.amber, null],
+    ['Green reports (self-care)', b.counts.green, p.counts.green, null],
+    ['Red reports per week', b.red_per_week, p.red_per_week, true],
+  ];
+  $('simout').innerHTML = `
+    <div class="gate ${r.safety.status}">${r.safety.status === 'pass'
+      ? 'Safety gate passed: no nurse-confirmed red report loses its red flag.'
+      : `Blocked: ${r.safety.newly_missed_confirmed_red} report(s) a nurse confirmed as red would no longer be flagged red.`}</div>
+    <p class="foot">${esc(r.dataset)}: ${r.reports} reports over ${r.weeks} weeks, ${r.reviewed} with a nurse grade. ${r.changed_total} would change level${
+      Object.keys(r.transitions).length ? ' (' + Object.entries(r.transitions).map(([k,v]) => esc(k.replace('->',' → ')) + ' ' + v).join(', ') + ')' : ''}.</p>
+    <div class="scroll"><table><thead><tr><th>Measure</th><th>Rules in force (${esc(b.version)})</th><th>Proposal</th></tr></thead><tbody>
+    ${rows.map(([k,a,c,w]) => `<tr><td>${k}</td>${cell(a,c,w)}</tr>`).join('')}
+    <tr><td>Over-triage (red the nurse downgraded)</td>${cell(b.over_triage_rate, p.over_triage_rate, true, pct)}</tr>
+    <tr><td>Nurse-confirmed red not flagged red</td>${cell(b.missed_confirmed_red, p.missed_confirmed_red, true)}</tr>
+    <tr><td>Reports the nurse graded higher than the engine</td>${cell(b.under_triaged, p.under_triaged, true)}</tr>
+    </tbody></table></div>
+    ${r.changed.length ? `<details><summary>Reports that change level (first ${r.changed.length} of ${r.changed_total})</summary><div class="scroll"><table>
+      <thead><tr><th>Report</th><th>Context</th><th>Change</th><th>Nurse grade</th><th>Why</th></tr></thead><tbody>
+      ${r.changed.map(c => `<tr><td>${esc(c.id)}</td><td>${esc(c.treatment)}, day ${esc(c.cycle_day)}</td><td>${esc(c.from)} → ${esc(c.to)}</td><td>${esc(c.nurse_level ?? '–')}</td><td>${esc(c.reason_proposed)}</td></tr>`).join('')}
+      </tbody></table></div></details>` : ''}`;
+}
+document.addEventListener('click', async e => {
+  const id = e.target.closest('button')?.id;
+  if (id === 'simrun') simRun();
+  else if (id === 'simreset') { simFill(); simRun(); }
+  else if (id === 'simmd') {
+    const r = await fetch('/api/simulate/report', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(simBody())});
+    const t = await r.text();
+    if (!r.ok) { $('simerr').textContent = 'Could not build the summary'; return; }
+    try { await navigator.clipboard.writeText(t); $('simerr').textContent = 'Change summary copied as Markdown.'; }
+    catch { $('simerr').textContent = 'Clipboard blocked. Use POST /api/simulate/report instead.'; }
+  }
+});
+document.addEventListener('change', e => { if (e.target.closest('#simf')) simBody(); });
+
 (async () => {
+  RULES = await api('/api/rules'); simFill();
+  // A proposal can be shared as a link: #sim=fever_threshold_c:38.3,pain_red_from:8
+  const m = location.hash.match(/^#sim=(.+)$/);
+  if (m) for (const kv of decodeURIComponent(m[1]).split(',')) {
+    const [k, v] = kv.split(':'); const el = $('simf').elements[k]; if (el && v != null) el.value = v;
+  }
+  simRun(); if (m) simBody();
   [st.patients, st.symptoms] = await Promise.all([api('/api/patients'), api('/api/symptoms')]);
   $('pt').innerHTML = st.patients.map(p => `<option value="${esc(p.id)}">${esc(p.name)}${p.activated ? '' : ' (new)'}</option>`).join('');
   st.pid = st.patients[0].id;

@@ -10,6 +10,7 @@ def client(tmp_path, monkeypatch):
         yield c
 
 
+@pytest.mark.req("REQ-009")
 def test_seeded_queue_is_sorted_by_urgency(client):
     reps = client.get("/api/reports").json()
     order = {"red": 0, "amber": 1, "green": 2}
@@ -17,6 +18,7 @@ def test_seeded_queue_is_sorted_by_urgency(client):
     assert all(r["reviewed_at"] is None for r in reps)
 
 
+@pytest.mark.req("REQ-001", "REQ-009", "REQ-013")
 def test_checkin_flow_creates_red_report_on_top(client):
     # p1 is a seeded chemo patient in the nadir window
     p1 = next(p for p in client.get("/api/patients").json() if p["id"] == "p1")
@@ -28,6 +30,7 @@ def test_checkin_flow_creates_red_report_on_top(client):
     assert client.get("/api/reports").json()[0]["level"] == "red"
 
 
+@pytest.mark.req("REQ-012", "REQ-018")
 def test_unactivated_patient_must_onboard_first(client):
     r = client.post("/api/reports", json={"patient_id": "p4", "answers": {"fatigue": 0}})
     assert r.status_code == 409
@@ -37,11 +40,13 @@ def test_unactivated_patient_must_onboard_first(client):
     assert client.post("/api/reports", json={"patient_id": "p4", "answers": {"fatigue": 0}}).status_code == 201
 
 
+@pytest.mark.req("REQ-006")
 def test_invalid_answer_returns_422(client):
     r = client.post("/api/reports", json={"patient_id": "p1", "answers": {"nausea": 7}})
     assert r.status_code == 422
 
 
+@pytest.mark.req("REQ-011", "REQ-018")
 def test_review_downgrade_counts_as_over_triage(client):
     rid = client.post("/api/reports", json={"patient_id": "p1", "answers": {"fever": 38.4}}).json()["id"]
     r = client.post(f"/api/reports/{rid}/review", json={"action": "Called patient", "nurse_level": "amber"})

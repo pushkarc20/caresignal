@@ -1,0 +1,85 @@
+# CareSignal software requirements.
+# Each requirement is verified by at least one automated test that carries
+# @pytest.mark.req("<id>"). scripts/trace.py checks this in CI and writes
+# TRACEABILITY.md. Illustrative portfolio material, not a regulatory submission.
+
+user_needs:
+  - id: UN-1
+    text: A patient on cancer treatment can tell the care team about a symptom in under two minutes and knows how soon they will hear back.
+  - id: UN-2
+    text: A nurse sees the most urgent reports first, with the reason for each flag.
+  - id: UN-3
+    text: The clinic can change triage thresholds safely and see the effect before releasing the change.
+  - id: UN-4
+    text: The clinic can tell whether the programme works.
+
+requirements:
+  - id: REQ-001
+    need: UN-1
+    text: Grade every check-in red, amber or green. The overall level is the worst single finding.
+  - id: REQ-002
+    need: UN-2
+    risk_control: true
+    text: A temperature at or above the fever threshold on chemotherapy, inside the nadir window, is red and the reason names possible neutropenic fever.
+  - id: REQ-003
+    need: UN-2
+    risk_control: true
+    text: A fever on chemotherapy outside the nadir window, or during radiotherapy, is graded at the level the rule set specifies (default red for chemotherapy, amber for radiotherapy).
+  - id: REQ-004
+    need: UN-2
+    text: Borderline temperatures are amber; normal temperatures are green.
+  - id: REQ-005
+    need: UN-2
+    text: Pain is graded by the rule set's amber and red cut-offs (default 4 and 7 out of 10).
+  - id: REQ-006
+    need: UN-1
+    risk_control: true
+    text: Reject missing, unknown or out-of-range answers with an error. Never grade an answer the engine does not understand.
+  - id: REQ-007
+    need: UN-2
+    risk_control: true
+    text: Every finding carries a plain-language reason that is shown to both patient and nurse.
+  - id: REQ-008
+    need: UN-1
+    risk_control: true
+    text: Each level has a response target (red 60 minutes, amber same day, green weekly) shown to the patient and the nurse.
+  - id: REQ-009
+    need: UN-2
+    risk_control: true
+    text: The open queue lists red before amber before green, and oldest first within a level.
+  - id: REQ-010
+    need: UN-2
+    risk_control: true
+    text: An unreviewed report past its response target is marked overdue.
+  - id: REQ-011
+    need: UN-2
+    risk_control: true
+    text: A nurse can regrade a report. The nurse's grade is stored next to the engine's grade, never over it.
+  - id: REQ-012
+    need: UN-1
+    risk_control: true
+    text: A patient cannot submit a check-in until onboarding, which includes when to call emergency services instead, is complete.
+  - id: REQ-013
+    need: UN-2
+    risk_control: true
+    text: Treatment context (chemotherapy or radiotherapy, cycle day) comes from the treatment record, not from the patient.
+  - id: REQ-014
+    need: UN-3
+    risk_control: true
+    text: Every report records the version of the rule set that graded it.
+  - id: REQ-015
+    need: UN-3
+    risk_control: true
+    text: A proposed rule set is validated for internal consistency before it can be used or simulated.
+  - id: REQ-016
+    need: UN-3
+    risk_control: true
+    text: The simulator re-grades past reports under the rules in force and the proposal, and blocks any proposal that stops flagging a nurse-confirmed red report.
+  - id: REQ-017
+    need: UN-3
+    risk_control: true
+    text: The simulator produces a Markdown change-impact summary to attach to the change request.
+  - id: REQ-018
+    need: UN-4
+    risk_control: true
+    text: Activation, weekly adherence, median time to review red reports and over-triage rate are computed from stored data.
