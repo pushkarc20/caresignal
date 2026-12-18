@@ -5,7 +5,7 @@ How CareSignal would be built and changed if it were a regulated product. This i
 | File | What it is | Kept honest by |
 |---|---|---|
 | [SAFETY_CLASSIFICATION.md](SAFETY_CLASSIFICATION.md) | Intended use, IEC 62304 software safety class, and my reading of EU MDR and FDA classification | Review |
-| [requirements.yaml](requirements.yaml) | 4 user needs and 18 software requirements, 15 of them marked as risk controls | `scripts/trace.py` |
+| [requirements.yaml](requirements.yaml) | 4 user needs and 20 software requirements, 15 of them marked as risk controls | `scripts/trace.py` |
 | [hazards.yaml](hazards.yaml) | Hazard log in the style of ISO 14971: 7 hazards, each with severity, probability before and after its controls, and residual risk | `scripts/trace.py` |
 | [TRACEABILITY.md](TRACEABILITY.md) | Generated matrix: need → requirement → test, hazard → control | CI fails if it is stale or any link is broken |
 | [CHANGE_CONTROL.md](CHANGE_CONTROL.md) | How a triage rule change goes from proposal to release, using the rule-change simulator | Rule version stored on every report |

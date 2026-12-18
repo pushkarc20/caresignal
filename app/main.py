@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import db
-from . import simulator
+from . import fhir, simulator
 from .triage import (DEFAULT_RULES, SYMPTOMS, InvalidAnswer, InvalidRules, Level,
                      RESPONSE_TARGET_MINUTES, TreatmentContext, grade)
 
@@ -24,7 +24,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="CareSignal", version="0.2.0", lifespan=lifespan,
+app = FastAPI(title="CareSignal", version="0.3.0", lifespan=lifespan,
               description="Oncology symptom check-in and triage. Demo with fictional data only.")
 
 
@@ -211,6 +211,41 @@ def metrics():
         "invited": invited,
         "activated": activated,
     }
+
+
+# ---------- FHIR: shared patient record in, graded reports out ----------
+@app.post("/api/fhir/import")
+def fhir_import(bundle: dict):
+    """Create or update a patient from a FHIR Bundle (Patient, cancer Condition, treatment CarePlan).
+
+    Treatment type and cycle start come from the record. Onboarding state is kept on update.
+    """
+    try:
+        p = fhir.patient_from_bundle(bundle)
+    except fhir.RecordError as e:
+        raise HTTPException(422, str(e))
+    with db.connect() as con:
+        if con.execute("SELECT 1 FROM patients WHERE id=?", (p["id"],)).fetchone():
+            con.execute("UPDATE patients SET name=?, age=?, diagnosis=?, treatment=?, plan=?,"
+                        " cycle_start=? WHERE id=?",
+                        (p["name"], p["age"], p["diagnosis"], p["treatment"], p["plan"],
+                         p["cycle_start"], p["id"]))
+        else:
+            con.execute("INSERT INTO patients (id, name, age, diagnosis, treatment, plan, cycle_start,"
+                        " invited_at) VALUES (?,?,?,?,?,?,?,?)",
+                        (p["id"], p["name"], p["age"], p["diagnosis"], p["treatment"], p["plan"],
+                         p["cycle_start"], db.iso(db.now())))
+        return _patient(con.execute("SELECT * FROM patients WHERE id=?", (p["id"],)).fetchone())
+
+
+@app.get("/api/reports/{rid}/fhir")
+def report_fhir(rid: int):
+    """A report as a FHIR QuestionnaireResponse plus a nurse Task, ready to write to the record."""
+    with db.connect() as con:
+        r = con.execute(REPORT_SQL + " WHERE r.id=?", (rid,)).fetchone()
+    if not r:
+        raise HTTPException(404, "Report not found")
+    return fhir.report_to_fhir(_report(r), r["patient_id"])
 
 
 # ---------- rules and the rule-change simulator ----------

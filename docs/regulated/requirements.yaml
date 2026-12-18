@@ -83,3 +83,9 @@ requirements:
     need: UN-4
     risk_control: true
     text: Activation, weekly adherence, median time to review red reports and over-triage rate are computed from stored data.
+  - id: REQ-019
+    need: UN-2
+    text: A patient can be created or updated from a FHIR record (Patient, active cancer Condition, active treatment CarePlan). Incomplete records are rejected, not guessed.
+  - id: REQ-020
+    need: UN-2
+    text: A graded report can be written back to the record as a FHIR QuestionnaireResponse and a nurse Task carrying the level, reasons, response deadline and rule version.
